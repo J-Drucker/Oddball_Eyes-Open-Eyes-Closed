@@ -1,0 +1,1 @@
+"C:\Program Files\PsychoPy\pythonw.exe" ./Oddball_EO-EC.py
