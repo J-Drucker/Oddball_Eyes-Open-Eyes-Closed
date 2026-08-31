@@ -1,8 +1,8 @@
 ﻿#!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-This experiment was created using PsychoPy3 Experiment Builder (v2024.1.5),
-    on January 22, 2026, at 20:07
+This experiment was created using PsychoPy3 Experiment Builder (v2026.1.3),
+    on August 10, 2026, at 13:23
 If you publish work using this script the most relevant publication is:
 
     Peirce J, Gray JR, Simpson S, MacAskill M, Höchenberger R, Sogo H, Kastman E, Lindeløv JK. (2019) 
@@ -16,12 +16,12 @@ from psychopy import locale_setup
 from psychopy import prefs
 from psychopy import plugins
 plugins.activatePlugins()
-prefs.hardware['audioLib'] = 'ptb'
-prefs.hardware['audioLatencyMode'] = '3'
 from psychopy import sound, gui, visual, core, data, event, logging, clock, colors, layout, hardware
 from psychopy.tools import environmenttools
-from psychopy.constants import (NOT_STARTED, STARTED, PLAYING, PAUSED,
-                                STOPPED, FINISHED, PRESSED, RELEASED, FOREVER, priority)
+from psychopy.constants import (
+    NOT_STARTED, STARTED, PLAYING, PAUSED, STOPPED, STOPPING, FINISHED, PRESSED, 
+    RELEASED, FOREVER, priority
+)
 
 import numpy as np  # whole numpy lib is available, prepend 'np.'
 from numpy import (sin, cos, tan, log, log10, pi, average,
@@ -106,8 +106,11 @@ deviceManager = hardware.DeviceManager()
 # ensure that relative paths start from the same directory as this script
 _thisDir = os.path.dirname(os.path.abspath(__file__))
 # store info about the experiment session
-psychopyVersion = '2024.1.5'
+psychopyVersion = '2026.1.3'
 expName = 'Oddball_EO-EC'  # from the Builder filename that created this script
+expVersion = ''
+# a list of functions to run when the experiment ends (starts off blank)
+runAtExit = []
 # information about this experiment
 expInfo = {
     'auto_advance': False,
@@ -115,6 +118,7 @@ expInfo = {
     'session': 's000',
     'date|hid': data.getDateStr(),
     'expName|hid': expName,
+    'expVersion|hid': expVersion,
     'psychopyVersion|hid': psychopyVersion,
 }
 
@@ -129,7 +133,6 @@ PILOTING = core.setPilotModeFromArgs()
 # start off with values from experiment settings
 _fullScr = True
 _winSize = [1440, 900]
-_loggingLevel = logging.getLevel('warning')
 # if in pilot mode, apply overrides according to preferences
 if PILOTING:
     # force windowed mode
@@ -137,10 +140,9 @@ if PILOTING:
         _fullScr = False
         # set window size
         _winSize = prefs.piloting['forcedWindowSize']
-    # override logging level
-    _loggingLevel = logging.getLevel(
-        prefs.piloting['pilotLoggingLevel']
-    )
+    # replace default participant ID
+    if prefs.piloting['replaceParticipantID']:
+        expInfo['participant'] = 'pilot'
 
 def showExpInfoDlg(expInfo):
     """
@@ -197,12 +199,14 @@ def setupData(expInfo, dataDir=None):
     
     # an ExperimentHandler isn't essential but helps with data saving
     thisExp = data.ExperimentHandler(
-        name=expName, version='',
+        name=expName, version=expVersion,
         extraInfo=expInfo, runtimeInfo=None,
-        originPath='C:\\Users\\neuro\\OneDrive - A.N.T. Europe\\dev\\Demo\\Oddball_EO-EC\\Oddball_EO-EC_lastrun.py',
+        originPath='C:\\dev\\Oddball_EO-EC\\Oddball_EO-EC_lastrun.py',
         savePickle=True, saveWideText=True,
         dataFileName=dataDir + os.sep + filename, sortColumns='time'
     )
+    # store pilot mode in data file
+    thisExp.addData('piloting', PILOTING, priority=priority.LOW)
     thisExp.setPriority('thisRow.t', priority.CRITICAL)
     thisExp.setPriority('expName', priority.LOW)
     # return experiment handler
@@ -223,10 +227,23 @@ def setupLogging(filename):
     psychopy.logging.LogFile
         Text stream to receive inputs from the logging system.
     """
-    # this outputs to the screen, not a file
-    logging.console.setLevel(_loggingLevel)
+    # set how much information should be printed to the console / app
+    if PILOTING:
+        logging.console.setLevel(
+            prefs.piloting['pilotConsoleLoggingLevel']
+        )
+    else:
+        logging.console.setLevel('warning')
     # save a log file for detail verbose info
-    logFile = logging.LogFile(filename+'.log', level=_loggingLevel)
+    logFile = logging.LogFile(filename+'.log')
+    if PILOTING:
+        logFile.setLevel(
+            prefs.piloting['pilotLoggingLevel']
+        )
+    else:
+        logFile.setLevel(
+            logging.getLevel('warning')
+        )
     
     return logFile
 
@@ -254,11 +271,11 @@ def setupWindow(expInfo=None, win=None):
         # if not given a window to setup, make one
         win = visual.Window(
             size=_winSize, fullscr=_fullScr, screen=0,
-            winType='pyglet', allowStencil=False,
+            winType='pyglet', allowGUI=False, allowStencil=False,
             monitor='testMonitor', color=[0,0,0], colorSpace='rgb',
             backgroundImage='', backgroundFit='none',
             blendMode='avg', useFBO=True,
-            units='height', 
+            units='height',
             checkTiming=False  # we're going to do this ourselves in a moment
         )
     else:
@@ -268,11 +285,14 @@ def setupWindow(expInfo=None, win=None):
         win.backgroundImage = ''
         win.backgroundFit = 'none'
         win.units = 'height'
-    win.mouseVisible = False
     win.hideMessage()
-    # show a visual indicator if we're in piloting mode
-    if PILOTING and prefs.piloting['showPilotingIndicator']:
-        win.showPilotingIndicator()
+    if PILOTING:
+        # show a visual indicator if we're in piloting mode
+        if prefs.piloting['showPilotingIndicator']:
+            win.showPilotingIndicator()
+        # always show the mouse in piloting mode
+        if prefs.piloting['forceMouseVisible']:
+            win.mouseVisible = True
     
     return win
 
@@ -302,10 +322,12 @@ def setupDevices(expInfo, thisExp, win):
     # Setup iohub keyboard
     ioConfig['Keyboard'] = dict(use_keymap='psychopy')
     
-    ioSession = '1'
-    if 'session' in expInfo:
-        ioSession = str(expInfo['session'])
+    # Setup iohub experiment
+    ioConfig['Experiment'] = dict(filename=thisExp.dataFileName)
+    
+    # Start ioHub server
     ioServer = io.launchHubServer(window=win, **ioConfig)
+    
     # store ioServer object in the device manager
     deviceManager.ioServer = ioServer
     
@@ -314,34 +336,10 @@ def setupDevices(expInfo, thisExp, win):
         deviceManager.addDevice(
             deviceClass='keyboard', deviceName='defaultKeyboard', backend='iohub'
         )
-    if deviceManager.getDevice('key_instruct_2') is None:
-        # initialise key_instruct_2
-        key_instruct_2 = deviceManager.addDevice(
-            deviceClass='keyboard',
-            deviceName='key_instruct_2',
-        )
-    if deviceManager.getDevice('key_oddball_response') is None:
-        # initialise key_oddball_response
-        key_oddball_response = deviceManager.addDevice(
-            deviceClass='keyboard',
-            deviceName='key_oddball_response',
-        )
-    if deviceManager.getDevice('key_instruct') is None:
-        # initialise key_instruct
-        key_instruct = deviceManager.addDevice(
-            deviceClass='keyboard',
-            deviceName='key_instruct',
-        )
-    # create speaker 'Beep'
-    deviceManager.addDevice(
-        deviceName='Beep',
-        deviceClass='psychopy.hardware.speaker.SpeakerDevice',
-        index=-1
-    )
     # return True if completed successfully
     return True
 
-def pauseExperiment(thisExp, win=None, timers=[], playbackComponents=[]):
+def pauseExperiment(thisExp, win=None, timers=[], currentRoutine=None):
     """
     Pause this experiment, preventing the flow from advancing to the next routine until resumed.
     
@@ -354,18 +352,19 @@ def pauseExperiment(thisExp, win=None, timers=[], playbackComponents=[]):
         Window for this experiment.
     timers : list, tuple
         List of timers to reset once pausing is finished.
-    playbackComponents : list, tuple
-        List of any components with a `pause` method which need to be paused.
+    currentRoutine : psychopy.data.Routine
+        Current Routine we are in at time of pausing, if any. This object tells PsychoPy what Components to pause/play/dispatch.
     """
     # if we are not paused, do nothing
     if thisExp.status != PAUSED:
         return
     
+    # start a timer to figure out how long we're paused for
+    pauseTimer = core.Clock()
     # pause any playback components
-    for comp in playbackComponents:
-        comp.pause()
-    # prevent components from auto-drawing
-    win.stashAutoDraw()
+    if currentRoutine is not None:
+        for comp in currentRoutine.getPlaybackComponents():
+            comp.pause()
     # make sure we have a keyboard
     defaultKeyboard = deviceManager.getDevice('defaultKeyboard')
     if defaultKeyboard is None:
@@ -379,19 +378,22 @@ def pauseExperiment(thisExp, win=None, timers=[], playbackComponents=[]):
         # check for quit (typically the Esc key)
         if defaultKeyboard.getKeys(keyList=['escape']):
             endExperiment(thisExp, win=win)
-        # flip the screen
-        win.flip()
+        # dispatch messages on response components
+        if currentRoutine is not None:
+            for comp in currentRoutine.getDispatchComponents():
+                comp.device.dispatchMessages()
+        # sleep 1ms so other threads can execute
+        clock.time.sleep(0.001)
     # if stop was requested while paused, quit
     if thisExp.status == FINISHED:
         endExperiment(thisExp, win=win)
     # resume any playback components
-    for comp in playbackComponents:
-        comp.play()
-    # restore auto-drawn components
-    win.retrieveAutoDraw()
+    if currentRoutine is not None:
+        for comp in currentRoutine.getPlaybackComponents():
+            comp.play()
     # reset any timers
     for timer in timers:
-        timer.reset()
+        timer.addTime(-pauseTimer.getTime())
 
 
 def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
@@ -414,6 +416,13 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     """
     # mark experiment as started
     thisExp.status = STARTED
+    # update experiment info
+    expInfo['date'] = data.getDateStr()
+    expInfo['expName'] = expName
+    expInfo['expVersion'] = expVersion
+    expInfo['psychopyVersion'] = psychopyVersion
+    # make sure window is set to foreground to prevent losing focus
+    win.winHandle.activate()
     # make sure variables created by exec are available globally
     exec = environmenttools.setExecEnvironment(globals())
     # get device handles from dict of input devices
@@ -443,17 +452,17 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     Instruction_Oddball = visual.TextStim(win=win, name='Instruction_Oddball',
         text='You will see a sequence of Os and Xs. Silently count the Xs in your head.\n\n<Press the spacebar to continue>',
         font='Arial',
-        units='norm', pos=(0, 0), height=0.1, wrapWidth=1.8, ori=0.0, 
+        units='norm', pos=(0, 0), draggable=False, height=0.1, wrapWidth=1.8, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=0.0);
-    key_instruct_2 = keyboard.Keyboard(deviceName='key_instruct_2')
+    key_instruct_2 = keyboard.Keyboard(deviceName='defaultKeyboard')
     
     # --- Initialize components for Routine "Countdown" ---
     text_countdown = visual.TextStim(win=win, name='text_countdown',
         text='',
         font='Open Sans',
-        pos=(0, 0), height=0.1, wrapWidth=None, ori=0.0, 
+        pos=(0, 0), draggable=False, height=0.1, wrapWidth=None, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=0.0);
@@ -462,14 +471,14 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     Fixation = visual.TextStim(win=win, name='Fixation',
         text='+',
         font='Arial',
-        pos=(0, 0), height=0.05, wrapWidth=None, ori=0.0, 
+        pos=(0, 0), draggable=False, height=0.05, wrapWidth=None, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=0.0);
     Stimulus = visual.TextStim(win=win, name='Stimulus',
         text=None,
         font='Arial',
-        pos=(0, 0), height=0.05, wrapWidth=None, ori=0.0, 
+        pos=(0, 0), draggable=False, height=0.05, wrapWidth=None, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=-1.0);
@@ -507,17 +516,17 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     Response_Prompt_Oddball = visual.TextStim(win=win, name='Response_Prompt_Oddball',
         text='How many Xs did you count? Press the appropriate number key.',
         font='Arial',
-        pos=(0, 0), height=0.05, wrapWidth=None, ori=0.0, 
+        pos=(0, 0), draggable=False, height=0.05, wrapWidth=None, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=0.0);
-    key_oddball_response = keyboard.Keyboard(deviceName='key_oddball_response')
+    key_oddball_response = keyboard.Keyboard(deviceName='defaultKeyboard')
     
     # --- Initialize components for Routine "Feedback" ---
     fb = visual.TextStim(win=win, name='fb',
         text='',
         font='Open Sans',
-        pos=(0, 0), height=0.1, wrapWidth=None, ori=0.0, 
+        pos=(0, 0), draggable=False, height=0.1, wrapWidth=None, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=-1.0);
@@ -529,26 +538,28 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     Instruction_EC = visual.TextStim(win=win, name='Instruction_EC',
         text='Please close your eyes and relax. When you hear the BEEP, open your eyes again.\n\n<Press the spacebar to continue>',
         font='Arial',
-        units='norm', pos=(0, 0), height=0.1, wrapWidth=1.8, ori=0.0, 
+        units='norm', pos=(0, 0), draggable=False, height=0.1, wrapWidth=1.8, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=0.0);
-    key_instruct = keyboard.Keyboard(deviceName='key_instruct')
+    key_instruct = keyboard.Keyboard(deviceName='defaultKeyboard')
     
     # --- Initialize components for Routine "Eyes_Closed_Condition" ---
     Close_Your_Eyes = visual.TextStim(win=win, name='Close_Your_Eyes',
         text='Close your eyes until you hear the BEEP',
         font='Arial',
-        pos=(0, 0), height=0.05, wrapWidth=None, ori=0.0, 
+        pos=(0, 0), draggable=False, height=0.05, wrapWidth=None, ori=0.0, 
         color='white', colorSpace='rgb', opacity=None, 
         languageStyle='LTR',
         depth=0.0);
+    # set audio backend
+    sound.Sound.backend = 'ptb'
     Beep = sound.Sound(
         'A', 
         secs=.3, 
         stereo=True, 
         hamming=True, 
-        speaker='Beep',    name='Beep'
+        speaker=None,    name='Beep'
     )
     Beep.setVolume(1.0)
     
@@ -572,6 +583,8 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     if ioServer is not None:
         ioServer.syncClock(globalClock)
     logging.setDefaultClock(globalClock)
+    if eyetracker is not None:
+        eyetracker.enableEventReporting()
     # routine timer to track time remaining of each (possibly non-slip) routine
     routineTimer = core.Clock()
     win.flip()  # flip window to reset last flip timer
@@ -581,74 +594,100 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
     )
     
     # set up handler to look after randomisation of conditions etc
-    runs = data.TrialHandler(nReps=n_runs, method='random', 
-        extraInfo=expInfo, originPath=-1,
-        trialList=[None],
-        seed=None, name='runs')
+    runs = data.TrialHandler2(
+        name='runs',
+        nReps=n_runs, 
+        method='random', 
+        extraInfo=expInfo, 
+        originPath=-1, 
+        trialList=[None], 
+        seed=None, 
+        isTrials=True, 
+    )
     thisExp.addLoop(runs)  # add the loop to the experiment
     thisRun = runs.trialList[0]  # so we can initialise stimuli with some values
     # abbreviate parameter names if possible (e.g. rgb = thisRun.rgb)
     if thisRun != None:
         for paramName in thisRun:
             globals()[paramName] = thisRun[paramName]
+    if thisSession is not None:
+        # if running in a Session with a Liaison client, send data up to now
+        thisSession.sendExperimentData()
     
     for thisRun in runs:
+        runs.status = STARTED
+        if hasattr(thisRun, 'status'):
+            thisRun.status = STARTED
         currentLoop = runs
         thisExp.timestampOnFlip(win, 'thisRow.t', format=globalClock.format)
-        # pause experiment here if requested
-        if thisExp.status == PAUSED:
-            pauseExperiment(
-                thisExp=thisExp, 
-                win=win, 
-                timers=[routineTimer], 
-                playbackComponents=[]
-        )
+        if thisSession is not None:
+            # if running in a Session with a Liaison client, send data up to now
+            thisSession.sendExperimentData()
         # abbreviate parameter names if possible (e.g. rgb = thisRun.rgb)
         if thisRun != None:
             for paramName in thisRun:
                 globals()[paramName] = thisRun[paramName]
         
         # set up handler to look after randomisation of conditions etc
-        oddball_blocks = data.TrialHandler(nReps=4.0, method='sequential', 
-            extraInfo=expInfo, originPath=-1,
-            trialList=[None],
-            seed=None, name='oddball_blocks')
+        oddball_blocks = data.TrialHandler2(
+            name='oddball_blocks',
+            nReps=4.0, 
+            method='sequential', 
+            extraInfo=expInfo, 
+            originPath=-1, 
+            trialList=[None], 
+            seed=None, 
+            isTrials=True, 
+        )
         thisExp.addLoop(oddball_blocks)  # add the loop to the experiment
         thisOddball_block = oddball_blocks.trialList[0]  # so we can initialise stimuli with some values
         # abbreviate parameter names if possible (e.g. rgb = thisOddball_block.rgb)
         if thisOddball_block != None:
             for paramName in thisOddball_block:
                 globals()[paramName] = thisOddball_block[paramName]
+        if thisSession is not None:
+            # if running in a Session with a Liaison client, send data up to now
+            thisSession.sendExperimentData()
         
         for thisOddball_block in oddball_blocks:
+            oddball_blocks.status = STARTED
+            if hasattr(thisOddball_block, 'status'):
+                thisOddball_block.status = STARTED
             currentLoop = oddball_blocks
             thisExp.timestampOnFlip(win, 'thisRow.t', format=globalClock.format)
-            # pause experiment here if requested
-            if thisExp.status == PAUSED:
-                pauseExperiment(
-                    thisExp=thisExp, 
-                    win=win, 
-                    timers=[routineTimer], 
-                    playbackComponents=[]
-            )
+            if thisSession is not None:
+                # if running in a Session with a Liaison client, send data up to now
+                thisSession.sendExperimentData()
             # abbreviate parameter names if possible (e.g. rgb = thisOddball_block.rgb)
             if thisOddball_block != None:
                 for paramName in thisOddball_block:
                     globals()[paramName] = thisOddball_block[paramName]
             
             # --- Prepare to start Routine "Oddball_Instruction" ---
+            # create an object to store info about Routine Oddball_Instruction
+            Oddball_Instruction = data.Routine(
+                name='Oddball_Instruction',
+                components=[Instruction_Oddball, key_instruct_2],
+            )
+            Oddball_Instruction.status = NOT_STARTED
             continueRoutine = True
             # update component parameters for each repeat
-            thisExp.addData('Oddball_Instruction.started', globalClock.getTime(format='float'))
-            # skip this Routine if its 'Skip if' condition is True
-            continueRoutine = continueRoutine and not (auto_advance)
             # create starting attributes for key_instruct_2
             key_instruct_2.keys = []
             key_instruct_2.rt = []
             _key_instruct_2_allKeys = []
+            # store start times for Oddball_Instruction
+            Oddball_Instruction.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+            Oddball_Instruction.tStart = globalClock.getTime(format='float')
+            Oddball_Instruction.status = STARTED
+            thisExp.addData('Oddball_Instruction.started', Oddball_Instruction.tStart)
+            Oddball_Instruction.maxDuration = None
+            # skip Routine Oddball_Instruction if its 'Skip if' condition is True
+            Oddball_Instruction.skipped = continueRoutine and not (auto_advance)
+            continueRoutine = Oddball_Instruction.skipped
             # keep track of which components have finished
-            Oddball_InstructionComponents = [Instruction_Oddball, key_instruct_2]
-            for thisComponent in Oddball_InstructionComponents:
+            Oddball_InstructionComponents = Oddball_Instruction.components
+            for thisComponent in Oddball_Instruction.components:
                 thisComponent.tStart = None
                 thisComponent.tStop = None
                 thisComponent.tStartRefresh = None
@@ -661,8 +700,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             frameN = -1
             
             # --- Run Routine "Oddball_Instruction" ---
-            routineForceEnded = not continueRoutine
+            thisExp.currentRoutine = Oddball_Instruction
+            Oddball_Instruction.forceEnded = routineForceEnded = not continueRoutine
             while continueRoutine:
+                # if trial has changed, end Routine now
+                if hasattr(thisOddball_block, 'status') and thisOddball_block.status == STOPPING:
+                    continueRoutine = False
                 # get current time
                 t = routineTimer.getTime()
                 tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -733,13 +776,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 if thisExp.status == FINISHED or endExpNow:
                     endExperiment(thisExp, win=win)
                     return
+                # pause experiment here if requested
+                if thisExp.status == PAUSED:
+                    pauseExperiment(
+                        thisExp=thisExp, 
+                        win=win, 
+                        timers=[routineTimer, globalClock], 
+                        currentRoutine=Oddball_Instruction,
+                    )
+                    # skip the frame we paused on
+                    continue
                 
-                # check if all components have finished
-                if not continueRoutine:  # a component has requested a forced-end of Routine
-                    routineForceEnded = True
+                # has a Component requested the Routine to end?
+                if not continueRoutine:
+                    Oddball_Instruction.forceEnded = routineForceEnded = True
+                # has the Routine been forcibly ended?
+                if Oddball_Instruction.forceEnded or routineForceEnded:
                     break
-                continueRoutine = False  # will revert to True if at least one component still running
-                for thisComponent in Oddball_InstructionComponents:
+                # has every Component finished?
+                continueRoutine = False
+                for thisComponent in Oddball_Instruction.components:
                     if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                         continueRoutine = True
                         break  # at least one component has not yet finished
@@ -749,10 +805,13 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     win.flip()
             
             # --- Ending Routine "Oddball_Instruction" ---
-            for thisComponent in Oddball_InstructionComponents:
+            for thisComponent in Oddball_Instruction.components:
                 if hasattr(thisComponent, "setAutoDraw"):
                     thisComponent.setAutoDraw(False)
-            thisExp.addData('Oddball_Instruction.stopped', globalClock.getTime(format='float'))
+            # store stop times for Oddball_Instruction
+            Oddball_Instruction.tStop = globalClock.getTime(format='float')
+            Oddball_Instruction.tStopRefresh = tThisFlipGlobal
+            thisExp.addData('Oddball_Instruction.stopped', Oddball_Instruction.tStop)
             # check responses
             if key_instruct_2.keys in ['', [], None]:  # No response was made
                 key_instruct_2.keys = None
@@ -764,14 +823,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             routineTimer.reset()
             
             # --- Prepare to start Routine "Countdown" ---
+            # create an object to store info about Routine Countdown
+            Countdown = data.Routine(
+                name='Countdown',
+                components=[text_countdown],
+            )
+            Countdown.status = NOT_STARTED
             continueRoutine = True
             # update component parameters for each repeat
-            thisExp.addData('Countdown.started', globalClock.getTime(format='float'))
-            # skip this Routine if its 'Skip if' condition is True
-            continueRoutine = continueRoutine and not (auto_advance)
+            # store start times for Countdown
+            Countdown.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+            Countdown.tStart = globalClock.getTime(format='float')
+            Countdown.status = STARTED
+            thisExp.addData('Countdown.started', Countdown.tStart)
+            Countdown.maxDuration = None
+            # skip Routine Countdown if its 'Skip if' condition is True
+            Countdown.skipped = continueRoutine and not (auto_advance)
+            continueRoutine = Countdown.skipped
             # keep track of which components have finished
-            CountdownComponents = [text_countdown]
-            for thisComponent in CountdownComponents:
+            CountdownComponents = Countdown.components
+            for thisComponent in Countdown.components:
                 thisComponent.tStart = None
                 thisComponent.tStop = None
                 thisComponent.tStartRefresh = None
@@ -784,8 +855,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             frameN = -1
             
             # --- Run Routine "Countdown" ---
-            routineForceEnded = not continueRoutine
+            thisExp.currentRoutine = Countdown
+            Countdown.forceEnded = routineForceEnded = not continueRoutine
             while continueRoutine and routineTimer.getTime() < 3.0:
+                # if trial has changed, end Routine now
+                if hasattr(thisOddball_block, 'status') and thisOddball_block.status == STOPPING:
+                    continueRoutine = False
                 # get current time
                 t = routineTimer.getTime()
                 tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -833,13 +908,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 if thisExp.status == FINISHED or endExpNow:
                     endExperiment(thisExp, win=win)
                     return
+                # pause experiment here if requested
+                if thisExp.status == PAUSED:
+                    pauseExperiment(
+                        thisExp=thisExp, 
+                        win=win, 
+                        timers=[routineTimer, globalClock], 
+                        currentRoutine=Countdown,
+                    )
+                    # skip the frame we paused on
+                    continue
                 
-                # check if all components have finished
-                if not continueRoutine:  # a component has requested a forced-end of Routine
-                    routineForceEnded = True
+                # has a Component requested the Routine to end?
+                if not continueRoutine:
+                    Countdown.forceEnded = routineForceEnded = True
+                # has the Routine been forcibly ended?
+                if Countdown.forceEnded or routineForceEnded:
                     break
-                continueRoutine = False  # will revert to True if at least one component still running
-                for thisComponent in CountdownComponents:
+                # has every Component finished?
+                continueRoutine = False
+                for thisComponent in Countdown.components:
                     if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                         continueRoutine = True
                         break  # at least one component has not yet finished
@@ -849,10 +937,13 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     win.flip()
             
             # --- Ending Routine "Countdown" ---
-            for thisComponent in CountdownComponents:
+            for thisComponent in Countdown.components:
                 if hasattr(thisComponent, "setAutoDraw"):
                     thisComponent.setAutoDraw(False)
-            thisExp.addData('Countdown.stopped', globalClock.getTime(format='float'))
+            # store stop times for Countdown
+            Countdown.tStop = globalClock.getTime(format='float')
+            Countdown.tStopRefresh = tThisFlipGlobal
+            thisExp.addData('Countdown.stopped', Countdown.tStop)
             # Run 'End Routine' code from EO_begin_marker
             # Send a marker to start the Eyes Open condition
             if use_triggers:
@@ -861,43 +952,57 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 if use_triggers_lsl:
                     outlet.push_sample([event_codes['eyes_open_start']])
             # using non-slip timing so subtract the expected duration of this Routine (unless ended on request)
-            if routineForceEnded:
+            if Countdown.maxDurationReached:
+                routineTimer.addTime(-Countdown.maxDuration)
+            elif Countdown.forceEnded:
                 routineTimer.reset()
             else:
                 routineTimer.addTime(-3.000000)
             
             # set up handler to look after randomisation of conditions etc
-            oddball_trials = data.TrialHandler(nReps=n_trials, method='sequential', 
-                extraInfo=expInfo, originPath=-1,
-                trialList=[None],
-                seed=None, name='oddball_trials')
+            oddball_trials = data.TrialHandler2(
+                name='oddball_trials',
+                nReps=n_trials, 
+                method='sequential', 
+                extraInfo=expInfo, 
+                originPath=-1, 
+                trialList=[None], 
+                seed=None, 
+                isTrials=True, 
+            )
             thisExp.addLoop(oddball_trials)  # add the loop to the experiment
             thisOddball_trial = oddball_trials.trialList[0]  # so we can initialise stimuli with some values
             # abbreviate parameter names if possible (e.g. rgb = thisOddball_trial.rgb)
             if thisOddball_trial != None:
                 for paramName in thisOddball_trial:
                     globals()[paramName] = thisOddball_trial[paramName]
+            if thisSession is not None:
+                # if running in a Session with a Liaison client, send data up to now
+                thisSession.sendExperimentData()
             
             for thisOddball_trial in oddball_trials:
+                oddball_trials.status = STARTED
+                if hasattr(thisOddball_trial, 'status'):
+                    thisOddball_trial.status = STARTED
                 currentLoop = oddball_trials
                 thisExp.timestampOnFlip(win, 'thisRow.t', format=globalClock.format)
-                # pause experiment here if requested
-                if thisExp.status == PAUSED:
-                    pauseExperiment(
-                        thisExp=thisExp, 
-                        win=win, 
-                        timers=[routineTimer], 
-                        playbackComponents=[]
-                )
+                if thisSession is not None:
+                    # if running in a Session with a Liaison client, send data up to now
+                    thisSession.sendExperimentData()
                 # abbreviate parameter names if possible (e.g. rgb = thisOddball_trial.rgb)
                 if thisOddball_trial != None:
                     for paramName in thisOddball_trial:
                         globals()[paramName] = thisOddball_trial[paramName]
                 
                 # --- Prepare to start Routine "Oddball_Trial" ---
+                # create an object to store info about Routine Oddball_Trial
+                Oddball_Trial = data.Routine(
+                    name='Oddball_Trial',
+                    components=[Fixation, Stimulus],
+                )
+                Oddball_Trial.status = NOT_STARTED
                 continueRoutine = True
                 # update component parameters for each repeat
-                thisExp.addData('Oddball_Trial.started', globalClock.getTime(format='float'))
                 # Run 'Begin Routine' code from code
                 # Set the stimulus value from the array created at the beginning of the experiment
                 stimulus_value = stimulus_values[
@@ -919,9 +1024,15 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                         event_code = event_codes['rare']
                     else:
                         raise
+                # store start times for Oddball_Trial
+                Oddball_Trial.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+                Oddball_Trial.tStart = globalClock.getTime(format='float')
+                Oddball_Trial.status = STARTED
+                thisExp.addData('Oddball_Trial.started', Oddball_Trial.tStart)
+                Oddball_Trial.maxDuration = None
                 # keep track of which components have finished
-                Oddball_TrialComponents = [Fixation, Stimulus]
-                for thisComponent in Oddball_TrialComponents:
+                Oddball_TrialComponents = Oddball_Trial.components
+                for thisComponent in Oddball_Trial.components:
                     thisComponent.tStart = None
                     thisComponent.tStop = None
                     thisComponent.tStartRefresh = None
@@ -934,8 +1045,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 frameN = -1
                 
                 # --- Run Routine "Oddball_Trial" ---
-                routineForceEnded = not continueRoutine
+                thisExp.currentRoutine = Oddball_Trial
+                Oddball_Trial.forceEnded = routineForceEnded = not continueRoutine
                 while continueRoutine:
+                    # if trial has changed, end Routine now
+                    if hasattr(thisOddball_trial, 'status') and thisOddball_trial.status == STOPPING:
+                        continueRoutine = False
                     # get current time
                     t = routineTimer.getTime()
                     tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -1027,13 +1142,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     if thisExp.status == FINISHED or endExpNow:
                         endExperiment(thisExp, win=win)
                         return
+                    # pause experiment here if requested
+                    if thisExp.status == PAUSED:
+                        pauseExperiment(
+                            thisExp=thisExp, 
+                            win=win, 
+                            timers=[routineTimer, globalClock], 
+                            currentRoutine=Oddball_Trial,
+                        )
+                        # skip the frame we paused on
+                        continue
                     
-                    # check if all components have finished
-                    if not continueRoutine:  # a component has requested a forced-end of Routine
-                        routineForceEnded = True
+                    # has a Component requested the Routine to end?
+                    if not continueRoutine:
+                        Oddball_Trial.forceEnded = routineForceEnded = True
+                    # has the Routine been forcibly ended?
+                    if Oddball_Trial.forceEnded or routineForceEnded:
                         break
-                    continueRoutine = False  # will revert to True if at least one component still running
-                    for thisComponent in Oddball_TrialComponents:
+                    # has every Component finished?
+                    continueRoutine = False
+                    for thisComponent in Oddball_Trial.components:
                         if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                             continueRoutine = True
                             break  # at least one component has not yet finished
@@ -1043,26 +1171,46 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                         win.flip()
                 
                 # --- Ending Routine "Oddball_Trial" ---
-                for thisComponent in Oddball_TrialComponents:
+                for thisComponent in Oddball_Trial.components:
                     if hasattr(thisComponent, "setAutoDraw"):
                         thisComponent.setAutoDraw(False)
-                thisExp.addData('Oddball_Trial.stopped', globalClock.getTime(format='float'))
+                # store stop times for Oddball_Trial
+                Oddball_Trial.tStop = globalClock.getTime(format='float')
+                Oddball_Trial.tStopRefresh = tThisFlipGlobal
+                thisExp.addData('Oddball_Trial.stopped', Oddball_Trial.tStop)
                 # the Routine "Oddball_Trial" was not non-slip safe, so reset the non-slip timer
                 routineTimer.reset()
+                # mark thisOddball_trial as finished
+                if hasattr(thisOddball_trial, 'status'):
+                    thisOddball_trial.status = FINISHED
+                # if awaiting a pause, pause now
+                if oddball_trials.status == PAUSED:
+                    thisExp.status = PAUSED
+                    pauseExperiment(
+                        thisExp=thisExp, 
+                        win=win, 
+                        timers=[globalClock], 
+                    )
+                    # once done pausing, restore running status
+                    oddball_trials.status = STARTED
                 thisExp.nextEntry()
                 
-                if thisSession is not None:
-                    # if running in a Session with a Liaison client, send data up to now
-                    thisSession.sendExperimentData()
             # completed n_trials repeats of 'oddball_trials'
+            oddball_trials.status = FINISHED
             
+            if thisSession is not None:
+                # if running in a Session with a Liaison client, send data up to now
+                thisSession.sendExperimentData()
             
             # --- Prepare to start Routine "Oddball_Response" ---
+            # create an object to store info about Routine Oddball_Response
+            Oddball_Response = data.Routine(
+                name='Oddball_Response',
+                components=[Response_Prompt_Oddball, key_oddball_response],
+            )
+            Oddball_Response.status = NOT_STARTED
             continueRoutine = True
             # update component parameters for each repeat
-            thisExp.addData('Oddball_Response.started', globalClock.getTime(format='float'))
-            # skip this Routine if its 'Skip if' condition is True
-            continueRoutine = continueRoutine and not (auto_advance)
             # create starting attributes for key_oddball_response
             key_oddball_response.keys = []
             key_oddball_response.rt = []
@@ -1075,9 +1223,18 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 if use_triggers_lsl:
                     outlet.push_sample([event_codes['eyes_open_stop']])
                 
+            # store start times for Oddball_Response
+            Oddball_Response.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+            Oddball_Response.tStart = globalClock.getTime(format='float')
+            Oddball_Response.status = STARTED
+            thisExp.addData('Oddball_Response.started', Oddball_Response.tStart)
+            Oddball_Response.maxDuration = None
+            # skip Routine Oddball_Response if its 'Skip if' condition is True
+            Oddball_Response.skipped = continueRoutine and not (auto_advance)
+            continueRoutine = Oddball_Response.skipped
             # keep track of which components have finished
-            Oddball_ResponseComponents = [Response_Prompt_Oddball, key_oddball_response]
-            for thisComponent in Oddball_ResponseComponents:
+            Oddball_ResponseComponents = Oddball_Response.components
+            for thisComponent in Oddball_Response.components:
                 thisComponent.tStart = None
                 thisComponent.tStop = None
                 thisComponent.tStartRefresh = None
@@ -1090,8 +1247,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             frameN = -1
             
             # --- Run Routine "Oddball_Response" ---
-            routineForceEnded = not continueRoutine
+            thisExp.currentRoutine = Oddball_Response
+            Oddball_Response.forceEnded = routineForceEnded = not continueRoutine
             while continueRoutine:
+                # if trial has changed, end Routine now
+                if hasattr(thisOddball_block, 'status') and thisOddball_block.status == STOPPING:
+                    continueRoutine = False
                 # get current time
                 t = routineTimer.getTime()
                 tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -1123,7 +1284,7 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 waitOnFlip = False
                 
                 # if key_oddball_response is starting this frame...
-                if key_oddball_response.status == NOT_STARTED and tThisFlip >= 0.0-frameTolerance:
+                if key_oddball_response.status == NOT_STARTED and tThisFlip >= 0.1-frameTolerance:
                     # keep track of start time/frame for later
                     key_oddball_response.frameNStart = frameN  # exact frame index
                     key_oddball_response.tStart = t  # local t and not account for scr refresh
@@ -1158,13 +1319,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 if thisExp.status == FINISHED or endExpNow:
                     endExperiment(thisExp, win=win)
                     return
+                # pause experiment here if requested
+                if thisExp.status == PAUSED:
+                    pauseExperiment(
+                        thisExp=thisExp, 
+                        win=win, 
+                        timers=[routineTimer, globalClock], 
+                        currentRoutine=Oddball_Response,
+                    )
+                    # skip the frame we paused on
+                    continue
                 
-                # check if all components have finished
-                if not continueRoutine:  # a component has requested a forced-end of Routine
-                    routineForceEnded = True
+                # has a Component requested the Routine to end?
+                if not continueRoutine:
+                    Oddball_Response.forceEnded = routineForceEnded = True
+                # has the Routine been forcibly ended?
+                if Oddball_Response.forceEnded or routineForceEnded:
                     break
-                continueRoutine = False  # will revert to True if at least one component still running
-                for thisComponent in Oddball_ResponseComponents:
+                # has every Component finished?
+                continueRoutine = False
+                for thisComponent in Oddball_Response.components:
                     if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                         continueRoutine = True
                         break  # at least one component has not yet finished
@@ -1174,10 +1348,13 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     win.flip()
             
             # --- Ending Routine "Oddball_Response" ---
-            for thisComponent in Oddball_ResponseComponents:
+            for thisComponent in Oddball_Response.components:
                 if hasattr(thisComponent, "setAutoDraw"):
                     thisComponent.setAutoDraw(False)
-            thisExp.addData('Oddball_Response.stopped', globalClock.getTime(format='float'))
+            # store stop times for Oddball_Response
+            Oddball_Response.tStop = globalClock.getTime(format='float')
+            Oddball_Response.tStopRefresh = tThisFlipGlobal
+            thisExp.addData('Oddball_Response.stopped', Oddball_Response.tStop)
             # check responses
             if key_oddball_response.keys in ['', [], None]:  # No response was made
                 key_oddball_response.keys = None
@@ -1212,11 +1389,14 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             routineTimer.reset()
             
             # --- Prepare to start Routine "Feedback" ---
+            # create an object to store info about Routine Feedback
+            Feedback = data.Routine(
+                name='Feedback',
+                components=[fb],
+            )
+            Feedback.status = NOT_STARTED
             continueRoutine = True
             # update component parameters for each repeat
-            thisExp.addData('Feedback.started', globalClock.getTime(format='float'))
-            # skip this Routine if its 'Skip if' condition is True
-            continueRoutine = continueRoutine and not (auto_advance)
             # Run 'Begin Routine' code from fb_code
             # Check if the key press was correct or not.
             # This routine will need to follow another routine with a 
@@ -1244,9 +1424,18 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             
             fb.setColor(fb_col, colorSpace='rgb')
             fb.setText(fb_text)
+            # store start times for Feedback
+            Feedback.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+            Feedback.tStart = globalClock.getTime(format='float')
+            Feedback.status = STARTED
+            thisExp.addData('Feedback.started', Feedback.tStart)
+            Feedback.maxDuration = None
+            # skip Routine Feedback if its 'Skip if' condition is True
+            Feedback.skipped = continueRoutine and not (auto_advance)
+            continueRoutine = Feedback.skipped
             # keep track of which components have finished
-            FeedbackComponents = [fb]
-            for thisComponent in FeedbackComponents:
+            FeedbackComponents = Feedback.components
+            for thisComponent in Feedback.components:
                 thisComponent.tStart = None
                 thisComponent.tStop = None
                 thisComponent.tStartRefresh = None
@@ -1259,8 +1448,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             frameN = -1
             
             # --- Run Routine "Feedback" ---
-            routineForceEnded = not continueRoutine
+            thisExp.currentRoutine = Feedback
+            Feedback.forceEnded = routineForceEnded = not continueRoutine
             while continueRoutine:
+                # if trial has changed, end Routine now
+                if hasattr(thisOddball_block, 'status') and thisOddball_block.status == STOPPING:
+                    continueRoutine = False
                 # get current time
                 t = routineTimer.getTime()
                 tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -1308,13 +1501,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 if thisExp.status == FINISHED or endExpNow:
                     endExperiment(thisExp, win=win)
                     return
+                # pause experiment here if requested
+                if thisExp.status == PAUSED:
+                    pauseExperiment(
+                        thisExp=thisExp, 
+                        win=win, 
+                        timers=[routineTimer, globalClock], 
+                        currentRoutine=Feedback,
+                    )
+                    # skip the frame we paused on
+                    continue
                 
-                # check if all components have finished
-                if not continueRoutine:  # a component has requested a forced-end of Routine
-                    routineForceEnded = True
+                # has a Component requested the Routine to end?
+                if not continueRoutine:
+                    Feedback.forceEnded = routineForceEnded = True
+                # has the Routine been forcibly ended?
+                if Feedback.forceEnded or routineForceEnded:
                     break
-                continueRoutine = False  # will revert to True if at least one component still running
-                for thisComponent in FeedbackComponents:
+                # has every Component finished?
+                continueRoutine = False
+                for thisComponent in Feedback.components:
                     if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                         continueRoutine = True
                         break  # at least one component has not yet finished
@@ -1324,34 +1530,63 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     win.flip()
             
             # --- Ending Routine "Feedback" ---
-            for thisComponent in FeedbackComponents:
+            for thisComponent in Feedback.components:
                 if hasattr(thisComponent, "setAutoDraw"):
                     thisComponent.setAutoDraw(False)
-            thisExp.addData('Feedback.stopped', globalClock.getTime(format='float'))
+            # store stop times for Feedback
+            Feedback.tStop = globalClock.getTime(format='float')
+            Feedback.tStopRefresh = tThisFlipGlobal
+            thisExp.addData('Feedback.stopped', Feedback.tStop)
             
             # the Routine "Feedback" was not non-slip safe, so reset the non-slip timer
             routineTimer.reset()
+            # mark thisOddball_block as finished
+            if hasattr(thisOddball_block, 'status'):
+                thisOddball_block.status = FINISHED
+            # if awaiting a pause, pause now
+            if oddball_blocks.status == PAUSED:
+                thisExp.status = PAUSED
+                pauseExperiment(
+                    thisExp=thisExp, 
+                    win=win, 
+                    timers=[globalClock], 
+                )
+                # once done pausing, restore running status
+                oddball_blocks.status = STARTED
             thisExp.nextEntry()
             
-            if thisSession is not None:
-                # if running in a Session with a Liaison client, send data up to now
-                thisSession.sendExperimentData()
         # completed 4.0 repeats of 'oddball_blocks'
+        oddball_blocks.status = FINISHED
         
+        if thisSession is not None:
+            # if running in a Session with a Liaison client, send data up to now
+            thisSession.sendExperimentData()
         
         # --- Prepare to start Routine "Eyes_Closed_Instruction" ---
+        # create an object to store info about Routine Eyes_Closed_Instruction
+        Eyes_Closed_Instruction = data.Routine(
+            name='Eyes_Closed_Instruction',
+            components=[Instruction_EC, key_instruct],
+        )
+        Eyes_Closed_Instruction.status = NOT_STARTED
         continueRoutine = True
         # update component parameters for each repeat
-        thisExp.addData('Eyes_Closed_Instruction.started', globalClock.getTime(format='float'))
-        # skip this Routine if its 'Skip if' condition is True
-        continueRoutine = continueRoutine and not (auto_advance)
         # create starting attributes for key_instruct
         key_instruct.keys = []
         key_instruct.rt = []
         _key_instruct_allKeys = []
+        # store start times for Eyes_Closed_Instruction
+        Eyes_Closed_Instruction.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+        Eyes_Closed_Instruction.tStart = globalClock.getTime(format='float')
+        Eyes_Closed_Instruction.status = STARTED
+        thisExp.addData('Eyes_Closed_Instruction.started', Eyes_Closed_Instruction.tStart)
+        Eyes_Closed_Instruction.maxDuration = None
+        # skip Routine Eyes_Closed_Instruction if its 'Skip if' condition is True
+        Eyes_Closed_Instruction.skipped = continueRoutine and not (auto_advance)
+        continueRoutine = Eyes_Closed_Instruction.skipped
         # keep track of which components have finished
-        Eyes_Closed_InstructionComponents = [Instruction_EC, key_instruct]
-        for thisComponent in Eyes_Closed_InstructionComponents:
+        Eyes_Closed_InstructionComponents = Eyes_Closed_Instruction.components
+        for thisComponent in Eyes_Closed_Instruction.components:
             thisComponent.tStart = None
             thisComponent.tStop = None
             thisComponent.tStartRefresh = None
@@ -1364,8 +1599,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
         frameN = -1
         
         # --- Run Routine "Eyes_Closed_Instruction" ---
-        routineForceEnded = not continueRoutine
+        thisExp.currentRoutine = Eyes_Closed_Instruction
+        Eyes_Closed_Instruction.forceEnded = routineForceEnded = not continueRoutine
         while continueRoutine:
+            # if trial has changed, end Routine now
+            if hasattr(thisRun, 'status') and thisRun.status == STOPPING:
+                continueRoutine = False
             # get current time
             t = routineTimer.getTime()
             tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -1449,13 +1688,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             if thisExp.status == FINISHED or endExpNow:
                 endExperiment(thisExp, win=win)
                 return
+            # pause experiment here if requested
+            if thisExp.status == PAUSED:
+                pauseExperiment(
+                    thisExp=thisExp, 
+                    win=win, 
+                    timers=[routineTimer, globalClock], 
+                    currentRoutine=Eyes_Closed_Instruction,
+                )
+                # skip the frame we paused on
+                continue
             
-            # check if all components have finished
-            if not continueRoutine:  # a component has requested a forced-end of Routine
-                routineForceEnded = True
+            # has a Component requested the Routine to end?
+            if not continueRoutine:
+                Eyes_Closed_Instruction.forceEnded = routineForceEnded = True
+            # has the Routine been forcibly ended?
+            if Eyes_Closed_Instruction.forceEnded or routineForceEnded:
                 break
-            continueRoutine = False  # will revert to True if at least one component still running
-            for thisComponent in Eyes_Closed_InstructionComponents:
+            # has every Component finished?
+            continueRoutine = False
+            for thisComponent in Eyes_Closed_Instruction.components:
                 if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                     continueRoutine = True
                     break  # at least one component has not yet finished
@@ -1465,10 +1717,13 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 win.flip()
         
         # --- Ending Routine "Eyes_Closed_Instruction" ---
-        for thisComponent in Eyes_Closed_InstructionComponents:
+        for thisComponent in Eyes_Closed_Instruction.components:
             if hasattr(thisComponent, "setAutoDraw"):
                 thisComponent.setAutoDraw(False)
-        thisExp.addData('Eyes_Closed_Instruction.stopped', globalClock.getTime(format='float'))
+        # store stop times for Eyes_Closed_Instruction
+        Eyes_Closed_Instruction.tStop = globalClock.getTime(format='float')
+        Eyes_Closed_Instruction.tStopRefresh = tThisFlipGlobal
+        thisExp.addData('Eyes_Closed_Instruction.stopped', Eyes_Closed_Instruction.tStop)
         # check responses
         if key_instruct.keys in ['', [], None]:  # No response was made
             key_instruct.keys = None
@@ -1480,9 +1735,14 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
         routineTimer.reset()
         
         # --- Prepare to start Routine "Eyes_Closed_Condition" ---
+        # create an object to store info about Routine Eyes_Closed_Condition
+        Eyes_Closed_Condition = data.Routine(
+            name='Eyes_Closed_Condition',
+            components=[Close_Your_Eyes, Beep],
+        )
+        Eyes_Closed_Condition.status = NOT_STARTED
         continueRoutine = True
         # update component parameters for each repeat
-        thisExp.addData('Eyes_Closed_Condition.started', globalClock.getTime(format='float'))
         Beep.setSound('A', secs=.3, hamming=True)
         Beep.setVolume(1.0, log=False)
         Beep.seek(0)
@@ -1495,9 +1755,15 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 outlet.push_sample([event_codes['eyes_closed_start']])
         # Set a flag indicating that the beep hasn't happened
         beep_presented = False
+        # store start times for Eyes_Closed_Condition
+        Eyes_Closed_Condition.tStartRefresh = win.getFutureFlipTime(clock=globalClock)
+        Eyes_Closed_Condition.tStart = globalClock.getTime(format='float')
+        Eyes_Closed_Condition.status = STARTED
+        thisExp.addData('Eyes_Closed_Condition.started', Eyes_Closed_Condition.tStart)
+        Eyes_Closed_Condition.maxDuration = None
         # keep track of which components have finished
-        Eyes_Closed_ConditionComponents = [Close_Your_Eyes, Beep]
-        for thisComponent in Eyes_Closed_ConditionComponents:
+        Eyes_Closed_ConditionComponents = Eyes_Closed_Condition.components
+        for thisComponent in Eyes_Closed_Condition.components:
             thisComponent.tStart = None
             thisComponent.tStop = None
             thisComponent.tStartRefresh = None
@@ -1510,8 +1776,12 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
         frameN = -1
         
         # --- Run Routine "Eyes_Closed_Condition" ---
-        routineForceEnded = not continueRoutine
+        thisExp.currentRoutine = Eyes_Closed_Condition
+        Eyes_Closed_Condition.forceEnded = routineForceEnded = not continueRoutine
         while continueRoutine:
+            # if trial has changed, end Routine now
+            if hasattr(thisRun, 'status') and thisRun.status == STOPPING:
+                continueRoutine = False
             # get current time
             t = routineTimer.getTime()
             tThisFlip = win.getFutureFlipTime(clock=routineTimer)
@@ -1552,6 +1822,8 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     Close_Your_Eyes.status = FINISHED
                     Close_Your_Eyes.setAutoDraw(False)
             
+            # *Beep* updates
+            
             # if Beep is starting this frame...
             if Beep.status == NOT_STARTED and t >= 20-frameTolerance:
                 # keep track of start time/frame for later
@@ -1567,7 +1839,7 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             # if Beep is stopping this frame...
             if Beep.status == STARTED:
                 # is it time to stop? (based on global clock, using actual start)
-                if tThisFlipGlobal > Beep.tStartRefresh + .3-frameTolerance:
+                if tThisFlipGlobal > Beep.tStartRefresh + .3-frameTolerance or Beep.isFinished:
                     # keep track of stop time/frame for later
                     Beep.tStop = t  # not accounting for scr refresh
                     Beep.tStopRefresh = tThisFlipGlobal  # on global time
@@ -1577,11 +1849,6 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                     # update status
                     Beep.status = FINISHED
                     Beep.stop()
-            # update Beep status according to whether it's playing
-            if Beep.isPlaying:
-                Beep.status = STARTED
-            elif Beep.isFinished:
-                Beep.status = FINISHED
             # Run 'Each Frame' code from EC_markers
             # Send Eyes Closed stop marker (14)
             if Beep.status == STARTED:   
@@ -1600,13 +1867,26 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
             if thisExp.status == FINISHED or endExpNow:
                 endExperiment(thisExp, win=win)
                 return
+            # pause experiment here if requested
+            if thisExp.status == PAUSED:
+                pauseExperiment(
+                    thisExp=thisExp, 
+                    win=win, 
+                    timers=[routineTimer, globalClock], 
+                    currentRoutine=Eyes_Closed_Condition,
+                )
+                # skip the frame we paused on
+                continue
             
-            # check if all components have finished
-            if not continueRoutine:  # a component has requested a forced-end of Routine
-                routineForceEnded = True
+            # has a Component requested the Routine to end?
+            if not continueRoutine:
+                Eyes_Closed_Condition.forceEnded = routineForceEnded = True
+            # has the Routine been forcibly ended?
+            if Eyes_Closed_Condition.forceEnded or routineForceEnded:
                 break
-            continueRoutine = False  # will revert to True if at least one component still running
-            for thisComponent in Eyes_Closed_ConditionComponents:
+            # has every Component finished?
+            continueRoutine = False
+            for thisComponent in Eyes_Closed_Condition.components:
                 if hasattr(thisComponent, "status") and thisComponent.status != FINISHED:
                     continueRoutine = True
                     break  # at least one component has not yet finished
@@ -1616,19 +1896,36 @@ def run(expInfo, thisExp, win, globalClock=None, thisSession=None):
                 win.flip()
         
         # --- Ending Routine "Eyes_Closed_Condition" ---
-        for thisComponent in Eyes_Closed_ConditionComponents:
+        for thisComponent in Eyes_Closed_Condition.components:
             if hasattr(thisComponent, "setAutoDraw"):
                 thisComponent.setAutoDraw(False)
-        thisExp.addData('Eyes_Closed_Condition.stopped', globalClock.getTime(format='float'))
+        # store stop times for Eyes_Closed_Condition
+        Eyes_Closed_Condition.tStop = globalClock.getTime(format='float')
+        Eyes_Closed_Condition.tStopRefresh = tThisFlipGlobal
+        thisExp.addData('Eyes_Closed_Condition.stopped', Eyes_Closed_Condition.tStop)
         # the Routine "Eyes_Closed_Condition" was not non-slip safe, so reset the non-slip timer
         routineTimer.reset()
+        # mark thisRun as finished
+        if hasattr(thisRun, 'status'):
+            thisRun.status = FINISHED
+        # if awaiting a pause, pause now
+        if runs.status == PAUSED:
+            thisExp.status = PAUSED
+            pauseExperiment(
+                thisExp=thisExp, 
+                win=win, 
+                timers=[globalClock], 
+            )
+            # once done pausing, restore running status
+            runs.status = STARTED
         thisExp.nextEntry()
         
-        if thisSession is not None:
-            # if running in a Session with a Liaison client, send data up to now
-            thisSession.sendExperimentData()
     # completed n_runs repeats of 'runs'
+    runs.status = FINISHED
     
+    if thisSession is not None:
+        # if running in a Session with a Liaison client, send data up to now
+        thisSession.sendExperimentData()
     # Run 'End Experiment' code from code
     # Marker to end the experiment
     if use_triggers:
@@ -1673,17 +1970,23 @@ def endExperiment(thisExp, win=None):
     win : psychopy.visual.Window
         Window for this experiment.
     """
+    # stop any playback components
+    if thisExp.currentRoutine is not None:
+        for comp in thisExp.currentRoutine.getPlaybackComponents():
+            comp.stop()
     if win is not None:
         # remove autodraw from all current components
         win.clearAutoDraw()
         # Flip one final time so any remaining win.callOnFlip() 
         # and win.timeOnFlip() tasks get executed
         win.flip()
+    # return console logger level to WARNING
+    logging.console.setLevel(logging.WARNING)
     # mark experiment handler as finished
     thisExp.status = FINISHED
-    # shut down eyetracker, if there is one
-    if deviceManager.getDevice('eyetracker') is not None:
-        deviceManager.removeDevice('eyetracker')
+    # run any 'at exit' functions
+    for fcn in runAtExit:
+        fcn()
     logging.flush()
 
 
@@ -1705,9 +2008,6 @@ def quit(thisExp, win=None, thisSession=None):
         # and win.timeOnFlip() tasks get executed before quitting
         win.flip()
         win.close()
-    # shut down eyetracker, if there is one
-    if deviceManager.getDevice('eyetracker') is not None:
-        deviceManager.removeDevice('eyetracker')
     logging.flush()
     if thisSession is not None:
         thisSession.stop()
